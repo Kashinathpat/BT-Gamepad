@@ -16,6 +16,8 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal const val FLOATING_STICK_FRAC = 0.24f
+internal const val LEFT_SIDE_STICK_ID = "LSTICK_SIDE"
+internal const val RIGHT_SIDE_STICK_ID = "RSTICK_SIDE"
 
 // A single full-screen pointer dispatcher reads every pointer and routes each, by PointerId, to the
 // control whose region it first landed on. The control keeps the pointer until that finger lifts, so
@@ -103,7 +105,7 @@ internal fun buildControls(env: ControlEnv, layout: ControllerLayout): List<Runt
         val top = cy - btnPx / 2f
         val rect = floatArrayOf(left, top, cx + btnPx / 2f, cy + btnPx / 2f)
         val control = when {
-            btn.isStick && btn.floating -> floatingStickControl(btn, rect, env)
+            btn.isStick && btn.floating -> floatingStickControl(btn.id, btn.baseId == "RSTICK", rect, env)
             btn.isStick -> stickControl(btn, rect, btnPx, env)
             btn.baseId == "DPAD" -> dpadControl(btn, rect, btnPx, env)
             btn.baseId == "TPADD" -> touchDpadControl(btn, rect, btnPx, env)
@@ -113,6 +115,10 @@ internal fun buildControls(env: ControlEnv, layout: ControllerLayout): List<Runt
         }
         control?.let { list.add(it) }
     }
+    // A whole half of the screen is the largest region, so it sorts last and only gets touches that
+    // start on empty space.
+    if (layout.leftSideStick) list.add(sideStickControl(false, env))
+    if (layout.rightSideStick) list.add(sideStickControl(true, env))
     // Hit-testing picks the first match, so smaller controls go first: a small button overlapping a
     // stick/d-pad claims the touch, not the larger control beneath it.
     list.sortBy { it.area }
@@ -183,30 +189,40 @@ private fun stickControl(btn: ButtonConfig, r: FloatArray, btnPx: Float, env: Co
     )
 }
 
-private fun floatingStickControl(btn: ButtonConfig, r: FloatArray, env: ControlEnv): RuntimeControl {
-    val isRight = btn.baseId == "RSTICK"
+internal fun sideStickRect(isRight: Boolean, w: Float, h: Float): FloatArray =
+    if (isRight) floatArrayOf(w / 2f, 0f, w, h) else floatArrayOf(0f, 0f, w / 2f, h)
+
+private fun sideStickControl(isRight: Boolean, env: ControlEnv): RuntimeControl =
+    floatingStickControl(
+        if (isRight) RIGHT_SIDE_STICK_ID else LEFT_SIDE_STICK_ID,
+        isRight,
+        sideStickRect(isRight, env.w, env.h),
+        env
+    )
+
+private fun floatingStickControl(id: String, isRight: Boolean, r: FloatArray, env: ControlEnv): RuntimeControl {
     val stickPx = FLOATING_STICK_FRAC * env.dim
     val maxOffset = stickPx * 0.3f
     var originX = 0f
     var originY = 0f
     fun apply(localX: Float, localY: Float) {
         val d = stickDeflection(localX - originX, localY - originY, maxOffset)
-        env.stickOffsets[btn.id] = Offset(d.offsetX, d.offsetY)
-        holdStick(env, btn.id, isRight, d.x, d.y)
+        env.stickOffsets[id] = Offset(d.offsetX, d.offsetY)
+        holdStick(env, id, isRight, d.x, d.y)
     }
     return RuntimeControl(
         r[0], r[1], r[2], r[3],
         onDown = { lx, ly ->
             originX = lx
             originY = ly
-            env.stickOrigins[btn.id] = Offset(lx, ly)
+            env.stickOrigins[id] = Offset(lx, ly)
             apply(lx, ly)
         },
         onMove = { lx, ly -> apply(lx, ly) },
         onUp = {
-            env.stickOrigins.remove(btn.id)
-            env.stickOffsets[btn.id] = Offset.Zero
-            releaseStick(env, btn.id, isRight)
+            env.stickOrigins.remove(id)
+            env.stickOffsets[id] = Offset.Zero
+            releaseStick(env, id, isRight)
         }
     )
 }

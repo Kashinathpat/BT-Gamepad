@@ -244,6 +244,32 @@ fun ControllerScreen(
                 }
         )
 
+        val sideStickPx = FLOATING_STICK_FRAC * dim
+        listOf(
+            layout.leftSideStick to LEFT_SIDE_STICK_ID,
+            layout.rightSideStick to RIGHT_SIDE_STICK_ID
+        ).forEach { (enabled, id) ->
+            val origin = stickOrigins[id]
+            if (enabled && origin != null) {
+                val zoneLeft = sideStickRect(id == RIGHT_SIDE_STICK_ID, w, h)[0]
+                Box(
+                    modifier = Modifier.offset {
+                        IntOffset(
+                            (zoneLeft + origin.x - sideStickPx / 2f).roundToInt(),
+                            (origin.y - sideStickPx / 2f).roundToInt()
+                        )
+                    }
+                ) {
+                    StickVisual(
+                        size = (sideStickPx / density).dp,
+                        label = "",
+                        offset = stickOffsets[id] ?: Offset.Zero,
+                        oled = oledMode
+                    )
+                }
+            }
+        }
+
         // Drawing pass: pure visuals, positioned to match the hit-regions in buildControls.
         // Android honours only ~200dp of exclusion per edge, so it is spent on controls near an edge.
         val edgePx = EDGE_EXCLUSION_DP * density

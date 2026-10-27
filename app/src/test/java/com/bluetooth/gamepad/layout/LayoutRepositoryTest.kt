@@ -35,6 +35,35 @@ class LayoutRepositoryTest {
     }
 
     @Test
+    fun sideStickChoicesSurviveSavingAndLoading() {
+        val repo = LayoutRepository(FakePrefs())
+        repo.save(custom("c1").copy(leftSideStick = true))
+        repo.save(custom("c2").copy(rightSideStick = true))
+        repo.save(custom("c3").copy(leftSideStick = true, rightSideStick = true))
+        assertEquals(true to false, repo.load("c1")!!.let { it.leftSideStick to it.rightSideStick })
+        assertEquals(false to true, repo.load("c2")!!.let { it.leftSideStick to it.rightSideStick })
+        assertEquals(true to true, repo.load("c3")!!.let { it.leftSideStick to it.rightSideStick })
+    }
+
+    @Test
+    fun sideStickChoicesSurviveImportAndExport() {
+        val text = custom("c1").copy(rightSideStick = true).toJson().toString()
+        val imported = LayoutRepository(FakePrefs()).importJson(text)!!
+        assertFalse(imported.leftSideStick)
+        assertTrue(imported.rightSideStick)
+    }
+
+    @Test
+    fun layoutsWithoutSideSticksKeepTheOldFileFormat() {
+        val json = custom("c1").toJson()
+        assertFalse(json.has("leftSideStick"))
+        assertFalse(json.has("rightSideStick"))
+        val old = LayoutRepository(FakePrefs()).importJson(layoutJson("Old", btn("A")))!!
+        assertFalse(old.leftSideStick)
+        assertFalse(old.rightSideStick)
+    }
+
+    @Test
     fun theBuiltInLayoutIsAlwaysAvailable() {
         val prefs = FakePrefs()
         val repo = LayoutRepository(prefs)

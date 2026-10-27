@@ -15,6 +15,38 @@ class EditorSessionTest {
     private fun EditorSession.ids() = buttons.map { it.id }
 
     @Test
+    fun sideSticksStartFromTheLayoutAndToggleIndependently() {
+        val s = EditorSession(ControllerLayout.default().copy(rightSideStick = true))
+        assertFalse(s.leftSideStick.value)
+        assertTrue(s.rightSideStick.value)
+        s.toggleSideStick(right = false)
+        assertTrue(s.leftSideStick.value)
+        assertTrue(s.rightSideStick.value)
+        s.toggleSideStick(right = true)
+        assertTrue(s.leftSideStick.value)
+        assertFalse(s.rightSideStick.value)
+    }
+
+    @Test
+    fun togglingASideStickMarksTheLayoutAsEdited() {
+        val s = session()
+        assertFalse(s.edited.value)
+        s.toggleSideStick(right = true)
+        assertTrue(s.edited.value)
+    }
+
+    @Test
+    fun applyingTheSessionCarriesTheButtonsAndTheSideSticks() {
+        val s = session()
+        s.changeSize("A", 0.05f)
+        s.toggleSideStick(right = false)
+        val saved = s.applyTo(ControllerLayout.default())
+        assertEquals(0.14f, saved.buttons.first { it.id == "A" }.sizeFrac, 1e-6f)
+        assertTrue(saved.leftSideStick)
+        assertFalse(saved.rightSideStick)
+    }
+
+    @Test
     fun undoRestoresTheStateBeforeTheEdit() {
         val s = session()
         s.changeSize("A", 0.05f)

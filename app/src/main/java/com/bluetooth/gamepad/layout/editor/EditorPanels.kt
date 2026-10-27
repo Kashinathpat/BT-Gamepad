@@ -345,7 +345,15 @@ private fun shortName(id: String): String = when (id) { "SELECT" -> "SEL"; "STAR
 private fun macroLabel(targets: List<String>): String = targets.joinToString("+") { shortName(it) }.take(MAX_LABEL_LENGTH)
 
 @Composable
-internal fun BoxScope.AddPanel(onAdd: (ButtonConfig) -> Unit, onClose: () -> Unit, containerSize: IntSize) {
+internal fun BoxScope.AddPanel(
+    leftSideStick: Boolean,
+    rightSideStick: Boolean,
+    onSideStickToggle: (right: Boolean) -> Unit,
+    onAdd: (ButtonConfig) -> Unit,
+    onClose: () -> Unit,
+    containerSize: IntSize
+) {
+    val maxBody = with(LocalDensity.current) { (containerSize.height.toDp() - 70.dp).coerceAtLeast(120.dp) }
     DraggablePanel(
         width = 360.dp,
         initialAlignment = Alignment.Center,
@@ -370,7 +378,7 @@ internal fun BoxScope.AddPanel(onAdd: (ButtonConfig) -> Unit, onClose: () -> Uni
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorGlassBorder))
         Column(
-            modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.heightIn(max = maxBody).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val perRow = 6
@@ -404,6 +412,10 @@ internal fun BoxScope.AddPanel(onAdd: (ButtonConfig) -> Unit, onClose: () -> Uni
                     repeat(perRow - rowItems.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorGlassBorder))
+            PanelLabel("Whole-side sticks")
+            ToggleRow("Left half is the left stick", leftSideStick) { onSideStickToggle(false) }
+            ToggleRow("Right half is the right stick", rightSideStick) { onSideStickToggle(true) }
         }
     }
 }

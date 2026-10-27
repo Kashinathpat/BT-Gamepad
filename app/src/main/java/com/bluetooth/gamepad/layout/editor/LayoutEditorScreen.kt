@@ -51,7 +51,7 @@ fun LayoutEditorScreen(
     val context = LocalContext.current
 
     fun saveLayout() {
-        repo.save(layout.copy(buttons = buttons.toList()))
+        repo.save(session.applyTo(layout))
         edited.value = false
         Toast.makeText(context, "Layout saved", Toast.LENGTH_SHORT).show()
     }
@@ -86,6 +86,8 @@ fun LayoutEditorScreen(
     Box(modifier = Modifier.fillMaxSize().background(EditorBg)) {
         EditorCanvas(
             buttons = buttons,
+            leftSideStick = session.leftSideStick.value,
+            rightSideStick = session.rightSideStick.value,
             selectedId = selectedId.value,
             snapEnabled = snapEnabled.value,
             density = density,
@@ -123,7 +125,7 @@ fun LayoutEditorScreen(
                 addOpen.value = !addOpen.value
                 if (addOpen.value) selectedId.value = null
             },
-            onTest = { onTest?.invoke(layout.copy(buttons = buttons.toList())) },
+            onTest = { onTest?.invoke(session.applyTo(layout)) },
             onSave = { saveLayout() }
         )
 
@@ -143,6 +145,9 @@ fun LayoutEditorScreen(
 
         if (addOpen.value) {
             AddPanel(
+                leftSideStick = session.leftSideStick.value,
+                rightSideStick = session.rightSideStick.value,
+                onSideStickToggle = { right -> session.toggleSideStick(right) },
                 onAdd = { template -> addElement(template) },
                 onClose = { addOpen.value = false },
                 containerSize = canvasSize.value

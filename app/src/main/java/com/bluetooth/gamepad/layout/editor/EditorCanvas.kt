@@ -6,9 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +57,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun EditorCanvas(
     buttons: SnapshotStateList<ButtonConfig>,
+    leftSideStick: Boolean,
+    rightSideStick: Boolean,
     selectedId: String?,
     snapEnabled: Boolean,
     density: Float,
@@ -96,6 +101,20 @@ internal fun EditorCanvas(
 
         val w = canvasSize.value.width.toFloat()
         val h = canvasSize.value.height.toFloat()
+
+        if (leftSideStick || rightSideStick) {
+            Row(Modifier.fillMaxSize()) {
+                SideStickZone(leftSideStick, "LEFT STICK", EditorLeftZone, Modifier.weight(1f))
+                SideStickZone(rightSideStick, "RIGHT STICK", EditorRightZone, Modifier.weight(1f))
+            }
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .fillMaxHeight()
+                    .width(2.dp)
+                    .background(EditorGlassOn.copy(alpha = 0.35f))
+            )
+        }
 
         if (w > 0 && h > 0) {
             buttons.forEach { btn ->
@@ -255,4 +274,19 @@ internal fun btnBadgeColors(id: String): Pair<Color, Color> = when (id.baseButto
     "LT", "RT"  -> BtnSecondary to Color.White
     "MACRO"  -> MacroColor to Color.White
     else -> Color(0xFF252A27) to Color.White
+}
+
+@Composable
+private fun SideStickZone(on: Boolean, label: String, color: Color, modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(if (on) color.copy(alpha = 0.10f) else Color.Transparent),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        if (on) {
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
+                color = color.copy(alpha = 0.6f), modifier = Modifier.padding(bottom = 10.dp))
+        }
+    }
 }

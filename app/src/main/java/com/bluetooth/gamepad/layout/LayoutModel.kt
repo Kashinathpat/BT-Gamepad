@@ -62,6 +62,8 @@ class EditorSession(layout: ControllerLayout) {
     val redoStack = mutableStateListOf<List<ButtonConfig>>()
     val selectedId = mutableStateOf<String?>(null)
     val edited = mutableStateOf(false)
+    val leftSideStick = mutableStateOf(layout.leftSideStick)
+    val rightSideStick = mutableStateOf(layout.rightSideStick)
     // Button whose label is being typed; consecutive keystrokes on it share one undo step.
     private var labelEditId: String? = null
 
@@ -73,6 +75,18 @@ class EditorSession(layout: ControllerLayout) {
     fun endLabelEdit() {
         labelEditId = null
     }
+
+    fun toggleSideStick(right: Boolean) {
+        val flag = if (right) rightSideStick else leftSideStick
+        flag.value = !flag.value
+        edited.value = true
+    }
+
+    fun applyTo(layout: ControllerLayout) = layout.copy(
+        buttons = buttons.toList(),
+        leftSideStick = leftSideStick.value,
+        rightSideStick = rightSideStick.value
+    )
 
     fun pushUndo() {
         labelEditId = null
@@ -195,7 +209,9 @@ class EditorSession(layout: ControllerLayout) {
 data class ControllerLayout(
     val id: String,
     val name: String,
-    val buttons: List<ButtonConfig>
+    val buttons: List<ButtonConfig>,
+    val leftSideStick: Boolean = false,
+    val rightSideStick: Boolean = false
 ) {
     val isDefault get() = id == DEFAULT_ID
 
@@ -244,6 +260,8 @@ private fun Float.rounded(): Double = Math.round(this * 10000.0) / 10000.0
 
 fun ControllerLayout.toJson(): JSONObject = JSONObject().apply {
     put("name", name)
+    if (leftSideStick) put("leftSideStick", true)
+    if (rightSideStick) put("rightSideStick", true)
     put("buttons", JSONArray().also { arr ->
         buttons.forEach { b ->
             arr.put(JSONObject().apply {
@@ -291,7 +309,11 @@ private fun layoutFromJson(json: JSONObject, id: String): ControllerLayout {
     }
     val name = json.getString("name").trim().take(40)
     require(name.isNotEmpty())
-    return ControllerLayout(id, name, buttons)
+    return ControllerLayout(
+        id, name, buttons,
+        leftSideStick = json.optBoolean("leftSideStick", false),
+        rightSideStick = json.optBoolean("rightSideStick", false)
+    )
 }
 
 class LayoutRepository(private val prefs: SharedPreferences) {
