@@ -26,6 +26,9 @@ class AppSettings(private val prefs: SharedPreferences) {
     var oledMode by boolSetting("oledMode", false)
     var blockEdgeGestures by boolSetting("blockEdgeGestures", true)
     var pinScreen by boolSetting("pinScreen", false)
+    // Quick menu position on the play screen as a share of the free space; negative means not moved yet.
+    var quickPillX by floatSetting("quickPillX", -1f)
+    var quickPillY by floatSetting("quickPillY", -1f)
     var lastDeviceAddress by SavedState(prefs.getString("lastDeviceAddress", null)) { putString("lastDeviceAddress", it) }
 
     fun wasPermissionDenied(permission: String): Boolean = prefs.getBoolean("denied_$permission", false)

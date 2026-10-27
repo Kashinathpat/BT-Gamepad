@@ -8,6 +8,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.InputDevice
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Explore
@@ -49,10 +49,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.gamepad.R
@@ -75,6 +77,9 @@ import com.bluetooth.gamepad.util.obtainVibrator
 import kotlin.math.roundToInt
 
 private const val EDGE_EXCLUSION_DP = 48f
+private val PillButton = 44.dp
+private val PillIcon = 28.dp
+private val PillDotsIcon = 38.dp
 
 @Composable
 fun ControllerScreen(
@@ -98,6 +103,8 @@ fun ControllerScreen(
     motionInvertY: Boolean = false,
     oledMode: Boolean = false,
     blockEdgeGestures: Boolean = false,
+    quickPillAt: Offset? = null,
+    onQuickPillMoved: (Offset) -> Unit = {},
     onStopClick: () -> Unit
 ) {
     val density = LocalDensity.current.density
@@ -330,10 +337,11 @@ fun ControllerScreen(
         }
 
         QuickPill(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                // Sits below system overlays that some phones draw over the top centre.
-                .padding(top = 34.dp),
+            modifier = Modifier.align(Alignment.TopStart),
+            containerWidth = w,
+            containerHeight = h,
+            savedAt = quickPillAt,
+            onMoved = onQuickPillMoved,
             connectedDeviceName = connectedDeviceName,
             layouts = layouts,
             activeLayoutId = layout.id,
@@ -341,7 +349,6 @@ fun ControllerScreen(
             motionAvailable = motionAvailable,
             gyroOn = gyroOn.value,
             onGyroToggle = { gyroOn.value = !gyroOn.value },
-            onRecenter = { motionManager.recenter() },
             onBack = onStopClick
         )
 
@@ -397,6 +404,10 @@ private fun ConnectionBanner(
 @Composable
 private fun QuickPill(
     modifier: Modifier,
+    containerWidth: Float,
+    containerHeight: Float,
+    savedAt: Offset?,
+    onMoved: (Offset) -> Unit,
     connectedDeviceName: String,
     layouts: List<ControllerLayout>,
     activeLayoutId: String,
@@ -404,29 +415,50 @@ private fun QuickPill(
     motionAvailable: Boolean,
     gyroOn: Boolean,
     onGyroToggle: () -> Unit,
-    onRecenter: () -> Unit,
     onBack: () -> Unit
 ) {
-    val expanded = remember { mutableStateOf(false) }
+    val expanded = remember { mutableStateOf(true) }
     val layoutMenu = remember { mutableStateOf(false) }
+    val size = remember { mutableStateOf(IntSize.Zero) }
+    val moving = remember(savedAt) { mutableStateOf<Offset?>(null) }
+    // Sits below system overlays that some phones draw over the top centre.
+    val topInset = with(LocalDensity.current) { 34.dp.toPx() }
+    val freeX = (containerWidth - size.value.width).coerceAtLeast(0f)
+    val freeY = (containerHeight - size.value.height).coerceAtLeast(0f)
+    val position = moving.value ?: quickPillPosition(savedAt, freeX, freeY, topInset)
     Row(
         modifier = modifier
-            .alpha(if (expanded.value) 1f else 0.6f)
-            .background(OverlayPillLight, RoundedCornerShape(24.dp)),
+            .offset { IntOffset(position.x.roundToInt(), position.y.roundToInt()) }
+            .onSizeChanged { size.value = it }
+            .alpha(if (size.value == IntSize.Zero) 0f else if (expanded.value) 1f else 0.6f)
+            .background(OverlayPillLight, RoundedCornerShape(24.dp))
+            .pointerInput(freeX, freeY, savedAt) {
+                detectDragGestures(
+                    onDrag = { change, amount ->
+                        change.consume()
+                        val from = moving.value ?: position
+                        moving.value = Offset(
+                            (from.x + amount.x).coerceIn(0f, freeX),
+                            (from.y + amount.y).coerceIn(0f, freeY)
+                        )
+                    },
+                    onDragEnd = { moving.value?.let { onMoved(quickPillFraction(it, freeX, freeY)) } }
+                )
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!expanded.value) {
-            IconButton(onClick = { expanded.value = true }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.MoreHoriz, contentDescription = "Quick menu", tint = ControllerOnBtn)
+            IconButton(onClick = { expanded.value = true }, modifier = Modifier.size(PillButton)) {
+                Icon(Icons.Default.MoreHoriz, contentDescription = "Quick menu", tint = ControllerOnBtn, modifier = Modifier.size(PillDotsIcon))
             }
         } else {
-            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = ControllerOnBtn)
+            IconButton(onClick = onBack, modifier = Modifier.size(PillButton)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = ControllerOnBtn, modifier = Modifier.size(PillIcon))
             }
             if (layouts.size > 1) {
                 Box {
-                    IconButton(onClick = { layoutMenu.value = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.Layers, contentDescription = "Switch layout", tint = ControllerOnBtn)
+                    IconButton(onClick = { layoutMenu.value = true }, modifier = Modifier.size(PillButton)) {
+                        Icon(Icons.Default.Layers, contentDescription = "Switch layout", tint = ControllerOnBtn, modifier = Modifier.size(PillIcon))
                     }
                     DropdownMenu(expanded = layoutMenu.value, onDismissRequest = { layoutMenu.value = false }) {
                         layouts.forEach { l ->
@@ -445,27 +477,25 @@ private fun QuickPill(
                 }
             }
             if (motionAvailable) {
-                IconButton(onClick = onGyroToggle, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onGyroToggle, modifier = Modifier.size(PillButton)) {
                     Icon(
                         if (gyroOn) Icons.Default.Explore else Icons.Default.ExploreOff,
                         contentDescription = if (gyroOn) "Turn gyro off" else "Turn gyro on",
-                        tint = ControllerOnBtn
+                        tint = ControllerOnBtn,
+                        modifier = Modifier.size(PillIcon)
                     )
-                }
-                IconButton(onClick = onRecenter, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.CenterFocusStrong, contentDescription = "Recenter motion", tint = ControllerOnBtn)
                 }
             }
             if (connectedDeviceName.isNotEmpty()) {
                 Text(
                     text = connectedDeviceName,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = StatusConnected,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
-            IconButton(onClick = { expanded.value = false }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.ChevronLeft, contentDescription = "Collapse", tint = ControllerOnBtn)
+            IconButton(onClick = { expanded.value = false }, modifier = Modifier.size(PillButton)) {
+                Icon(Icons.Default.ChevronLeft, contentDescription = "Collapse", tint = ControllerOnBtn, modifier = Modifier.size(PillIcon))
             }
         }
     }

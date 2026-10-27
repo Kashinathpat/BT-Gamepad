@@ -32,6 +32,19 @@ class AppSettingsTest {
     }
 
     @Test
+    fun theQuickMenuPositionStartsUnsetAndIsRemembered() {
+        val prefs = FakePrefs()
+        val first = AppSettings(prefs)
+        assertEquals(-1f, first.quickPillX, 0f)
+        assertEquals(-1f, first.quickPillY, 0f)
+        first.quickPillX = 0.25f
+        first.quickPillY = 0.75f
+        val second = AppSettings(prefs)
+        assertEquals(0.25f, second.quickPillX, 0f)
+        assertEquals(0.75f, second.quickPillY, 0f)
+    }
+
+    @Test
     fun valuesSavedByEarlierVersionsAreRead() {
         val s = AppSettings(
             FakePrefs(

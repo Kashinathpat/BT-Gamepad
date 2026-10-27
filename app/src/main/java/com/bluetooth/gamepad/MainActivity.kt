@@ -266,6 +266,10 @@ class MainActivity : ComponentActivity() {
             motionInvertY = settings.motionInvertY,
             oledMode = settings.oledMode,
             blockEdgeGestures = settings.blockEdgeGestures,
+            quickPillAt = if (settings.quickPillX >= 0f && settings.quickPillY >= 0f) {
+                androidx.compose.ui.geometry.Offset(settings.quickPillX, settings.quickPillY)
+            } else null,
+            onQuickPillMoved = { settings.quickPillX = it.x; settings.quickPillY = it.y },
             onStopClick = closeController
         )
     }
