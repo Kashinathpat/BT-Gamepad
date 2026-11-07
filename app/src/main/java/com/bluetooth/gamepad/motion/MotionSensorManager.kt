@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.PI
@@ -200,7 +201,7 @@ class MotionSensorManager(private val context: Context) {
         this.invertY = invertY
         degPerSecForMax = sensitivityDps.coerceIn(SENS_MIN_DPS, SENS_MAX_DPS)
 
-        val thread = HandlerThread("gyro-aim").apply { start() }
+        val thread = HandlerThread("gyro-aim", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
         sensorThread = thread
         val handler = Handler(thread.looper)
         sensorManager.registerListener(listener, sensor, SENSOR_PERIOD_US, handler)

@@ -34,10 +34,6 @@ class BluetoothHidGamepad(context: Context) {
     companion object {
         private const val TAG = "BtHidGamepad"
 
-        private const val SEND_RETRY_LIMIT = 20
-        private const val SEND_RETRY_DELAY_MS = 2L
-        // The link delivered about one report per 18 ms in testing; faster stick updates only queue up stale.
-        private const val MIN_STICK_GAP_MS = 16L
         private const val REGISTER_RETRY_LIMIT = 20
         private const val REGISTER_RETRY_DELAY_MS = 300L
         private const val STOP_DISCONNECT_TIMEOUT_MS = 3000L
@@ -163,9 +159,7 @@ class BluetoothHidGamepad(context: Context) {
                 connectedDevice = null
                 activeDevice = null
                 registerAttempts.set(0)
-                isConnected = false
-                isAppRegistered = false
-                connectionState = BluetoothProfile.STATE_DISCONNECTED
+                markDisconnected()
                 Log.d(TAG, "BT turned off — state reset")
                 onStatusChanged?.invoke()
             } else if (state == BluetoothAdapter.STATE_ON && hidDevice == null) {
@@ -197,6 +191,12 @@ class BluetoothHidGamepad(context: Context) {
         private set
     @Volatile
     var isWindowsDInputMode: Boolean = false
+    @Volatile
+    var minStickGapMs: Long = PollingRate.DEFAULT.gapMs
+        set(value) {
+            field = value
+            sendLock.withLock { sendReady.signalAll() }
+        }
 
     // 6-byte report: [buttons_lo, buttons_hi_with_hat, lx, ly, rx, ry]
     private val report = ByteArray(6)
@@ -211,8 +211,33 @@ class BluetoothHidGamepad(context: Context) {
     private val sendLock = ReentrantLock()
     private val sendReady = sendLock.newCondition()
     private var lastSent: ByteArray? = null
-    private var lastSentAt = 0L
+    private var lastSendStartNs = 0L
+    private var lastDelivered: ByteArray? = null
     private var sender: Thread? = null
+
+    private fun resetSenderState() {
+        sendLock.withLock {
+            lastSendStartNs = 0L
+            lastDelivered = null
+            lastSent = null
+            pending.clear()
+            sendReady.signalAll()
+        }
+    }
+
+    private fun markDisconnected() {
+        isConnected = false
+        isAppRegistered = false
+        connectionState = BluetoothProfile.STATE_DISCONNECTED
+        resetSenderState()
+    }
+
+    private fun setSendsSuppressed(suppressed: Boolean) {
+        sendLock.withLock {
+            sendsSuppressed = suppressed
+            sendReady.signalAll()
+        }
+    }
 
     private val callbackExecutor: ExecutorService = newExecutor()
 
@@ -267,7 +292,7 @@ class BluetoothHidGamepad(context: Context) {
             if (state == BluetoothProfile.STATE_CONNECTED) {
                 connectedDevice = device
                 isConnected = true
-                sendsSuppressed = false
+                setSendsSuppressed(false)
                 connectedDeviceName = try {
                     device?.name ?: device?.address ?: "Unknown"
                 } catch (_: SecurityException) {
@@ -282,6 +307,7 @@ class BluetoothHidGamepad(context: Context) {
                 connectedDevice = null
                 isConnected = false
                 connectedDeviceName = ""
+                resetSenderState()
                 if (stopCompletion != null) {
                     mainHandler.post { finishStop() }
                     return
@@ -316,9 +342,7 @@ class BluetoothHidGamepad(context: Context) {
                 connectedDevice = null
                 activeDevice = null
                 connectedDeviceName = ""
-                isAppRegistered = false
-                isConnected = false
-                connectionState = BluetoothProfile.STATE_DISCONNECTED
+                markDisconnected()
                 Log.d(TAG, "HID profile service disconnected")
                 onStatusChanged?.invoke()
             }
@@ -328,7 +352,7 @@ class BluetoothHidGamepad(context: Context) {
     fun start(): Boolean {
         current = this
         stopping = false
-        sendsSuppressed = false
+        setSendsSuppressed(false)
         registerAttempts.set(0)
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         bluetoothAdapter = manager?.adapter ?: return false
@@ -385,7 +409,7 @@ class BluetoothHidGamepad(context: Context) {
     }
 
     private fun disconnectActive(): Boolean {
-        sendsSuppressed = true
+        setSendsSuppressed(true)
         val hid = hidDevice ?: return false
         val device = activeDevice ?: return false
         return try {
@@ -441,10 +465,15 @@ class BluetoothHidGamepad(context: Context) {
         )
         val qos = BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
-            800, 9, 0, 10, 50
+            16000, 64, 0, 11250, BluetoothHidDeviceAppQosSettings.MAX
         )
         val accepted = try {
-            hid.registerApp(sdp, qos, qos, callbackExecutor, hidCallback)
+            // First attempt with low-latency QoS; if rejected by an OEM stack, fall back to default
+            if (registerAttempts.get() <= 2) {
+                hid.registerApp(sdp, null, qos, callbackExecutor, hidCallback)
+            } else {
+                hid.registerApp(sdp, null, null, callbackExecutor, hidCallback)
+            }
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException registerApp", e)
             return
@@ -476,7 +505,7 @@ class BluetoothHidGamepad(context: Context) {
         val hid = hidDevice ?: return
         activeDevice = device
         connectionState = BluetoothProfile.STATE_CONNECTING
-        sendsSuppressed = false
+        setSendsSuppressed(false)
         val requested = try {
             hid.connect(device)
         } catch (e: SecurityException) {
@@ -486,13 +515,14 @@ class BluetoothHidGamepad(context: Context) {
         if (!requested) {
             activeDevice = null
             connectionState = BluetoothProfile.STATE_DISCONNECTED
+            resetSenderState()
         }
         onStatusChanged?.invoke()
     }
 
     fun cancelConnect(device: BluetoothDevice) {
         pendingConnectDevice = null
-        sendsSuppressed = true
+        setSendsSuppressed(true)
         val hid = hidDevice ?: return
         try {
             hid.disconnect(device)
@@ -613,60 +643,92 @@ class BluetoothHidGamepad(context: Context) {
         lastEnqueued = snapshot
         sendLock.withLock {
             val tail = pending.lastOrNull()
-            if (tail != null && sameButtons(tail, snapshot)) pending[pending.lastIndex] = snapshot else pending.addLast(snapshot)
+            if (tail != null && StickPacer.sameButtons(tail, snapshot)) pending[pending.lastIndex] = snapshot else pending.addLast(snapshot)
             sendReady.signal()
         }
     }
-
-    private fun sameButtons(a: ByteArray, b: ByteArray) = a[0] == b[0] && a[1] == b[1]
 
     private fun startSender() {
         sender = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
             try {
-                while (true) nextReport()?.let { transmit(it) }
+                while (!stopping) nextReport()?.let { transmit(it) }
             } catch (_: InterruptedException) {
             }
         }, "hid-send").apply { start() }
     }
 
-    // Returns the report due now, or null after waiting; stick-only changes are paced.
+    // Returns the report due now, or null once stopping; stick-only changes are paced.
     private fun nextReport(): ByteArray? = sendLock.withLock {
-        val now = SystemClock.uptimeMillis()
-        val last = lastSent
-        val head = pending.firstOrNull()
-        if (head == null) {
-            sendReady.await()
-            return null
+        while (!stopping) {
+            val head = pending.firstOrNull()
+            val action = StickPacer.nextDispatch(
+                head = head,
+                delivered = lastDelivered,
+                pendingCount = pending.size,
+                lastSendStartNs = lastSendStartNs,
+                nowNs = SystemClock.elapsedRealtimeNanos(),
+                minGapNs = minStickGapMs * 1_000_000L,
+                connected = isConnected,
+                hasLastSent = lastSent != null,
+                suppressed = sendsSuppressed
+            )
+            when (action) {
+                DispatchAction.Send -> {
+                    if (head == null) return lastSent?.clone()
+                    pending.removeFirst()
+                    lastSent = head
+                    return head
+                }
+                is DispatchAction.Wait -> sendReady.await(action.waitNs, TimeUnit.NANOSECONDS)
+                DispatchAction.Idle -> sendReady.await()
+                DispatchAction.DropStale -> pending.removeFirst()
+            }
         }
-        val stickOnly = last != null && sameButtons(head, last)
-        // A stick update with a button change queued behind it is stale; the later snapshot carries newer sticks.
-        if (stickOnly && pending.size > 1) {
-            pending.removeFirst()
-            return null
-        }
-        val wait = lastSentAt + MIN_STICK_GAP_MS - now
-        if (stickOnly && wait > 0) {
-            sendReady.await(wait, TimeUnit.MILLISECONDS)
-            return null
-        }
-        pending.removeFirst()
-        lastSent = head
-        lastSentAt = now
-        head
+        null
     }
 
     private fun transmit(snapshot: ByteArray) {
         val device = connectedDevice ?: return
         val hid = hidDevice ?: return
+        val startNs = SystemClock.elapsedRealtimeNanos()
         try {
-            // sendReport returns false while the stack is not ready; retry briefly so a press is not lost.
-            var attempts = 0
-            while (!sendsSuppressed && !hid.sendReport(device, 0, snapshot) && ++attempts < SEND_RETRY_LIMIT) {
-                Thread.sleep(SEND_RETRY_DELAY_MS)
+            while (!sendsSuppressed && !stopping && connectedDevice === device) {
+                sendLock.withLock { lastSendStartNs = SystemClock.elapsedRealtimeNanos() }
+                if (hid.sendReport(device, 0, snapshot)) {
+                    sendLock.withLock { lastDelivered = snapshot }
+                    return
+                }
+                val elapsedNs = SystemClock.elapsedRealtimeNanos() - startNs
+                val decision = sendLock.withLock {
+                    StickPacer.afterFailedSend(snapshot, lastDelivered, pending.size, elapsedNs)
+                }
+                when (decision) {
+                    is RetryDecision.After -> if (!waitForRetry(snapshot, decision.delayMs)) return
+                    is RetryDecision.GiveUp -> {
+                        if (decision.wasButtonChange) {
+                            Log.w(TAG, "Dropped button change report after ${elapsedNs / 1_000_000} ms retry limit")
+                        }
+                        return
+                    }
+                }
             }
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException sendReport", e)
+        }
+    }
+
+    private fun waitForRetry(snapshot: ByteArray, delayMs: Long): Boolean {
+        val deadlineNs = SystemClock.elapsedRealtimeNanos() + delayMs * 1_000_000L
+        return sendLock.withLock {
+            while (!sendsSuppressed && !stopping) {
+                val waitNs = StickPacer.retryWaitNs(
+                    snapshot, lastDelivered, pending.size, deadlineNs, SystemClock.elapsedRealtimeNanos()
+                )
+                if (waitNs <= 0L) break
+                sendReady.await(waitNs, TimeUnit.NANOSECONDS)
+            }
+            !StickPacer.isStale(snapshot, lastDelivered, pending.size)
         }
     }
 
@@ -680,7 +742,7 @@ class BluetoothHidGamepad(context: Context) {
         }
         stopCompletion = onStopped
         stopping = true
-        sendsSuppressed = true
+        setSendsSuppressed(true)
         Log.d(TAG, "stop() state=$connectionState device=${activeDevice != null}")
         onStatusChanged = null
         pendingConnectDevice = null
@@ -708,9 +770,7 @@ class BluetoothHidGamepad(context: Context) {
         hidDevice = null
         connectedDevice = null
         activeDevice = null
-        isConnected = false
-        isAppRegistered = false
-        connectionState = BluetoothProfile.STATE_DISCONNECTED
+        markDisconnected()
         if (!superseded) {
             if (linkDown) {
                 try {

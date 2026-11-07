@@ -1,5 +1,6 @@
 package com.bluetooth.gamepad.settings
 
+import com.bluetooth.gamepad.bluetooth.PollingRate
 import com.bluetooth.gamepad.motion.MotionMode
 import com.bluetooth.gamepad.ui.theme.AppTheme
 import com.bluetooth.gamepad.util.HapticIntensity
@@ -29,6 +30,7 @@ class AppSettingsTest {
         assertTrue(s.blockEdgeGestures)
         assertFalse(s.pinScreen)
         assertNull(s.lastDeviceAddress)
+        assertEquals(PollingRate.BALANCED, s.pollingRate)
     }
 
     @Test
@@ -92,12 +94,16 @@ class AppSettingsTest {
         for (level in listOf("OFF" to HapticIntensity.OFF, "LIGHT" to HapticIntensity.LIGHT, "MEDIUM" to HapticIntensity.MEDIUM, "STRONG" to HapticIntensity.STRONG)) {
             assertEquals(level.second, AppSettings(FakePrefs(mapOf("hapticIntensity" to level.first))).hapticIntensity)
         }
+        for (rate in listOf("POWER_SAVE" to PollingRate.POWER_SAVE, "BALANCED" to PollingRate.BALANCED, "HIGH" to PollingRate.HIGH, "MAX" to PollingRate.MAX)) {
+            assertEquals(rate.second, AppSettings(FakePrefs(mapOf("pollingRate" to rate.first))).pollingRate)
+        }
     }
 
     @Test
     fun unknownOrRetiredNamesFallBackToTheDefault() {
         assertEquals(AppTheme.SYSTEM, AppSettings(FakePrefs(mapOf("appTheme" to "NEON"))).appTheme)
         assertEquals(HapticIntensity.MEDIUM, AppSettings(FakePrefs(mapOf("hapticIntensity" to "huge"))).hapticIntensity)
+        assertEquals(PollingRate.BALANCED, AppSettings(FakePrefs(mapOf("pollingRate" to "insane"))).pollingRate)
         for (retired in listOf("AIM_DIRECT", "AIM", "")) {
             assertEquals(MotionMode.AIM, AppSettings(FakePrefs(mapOf("motionMode" to retired))).motionMode)
         }

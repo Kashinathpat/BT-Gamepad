@@ -34,6 +34,9 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Wifi
+import com.bluetooth.gamepad.bluetooth.PollingRate
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +76,7 @@ fun SettingsScreen(
     settings: AppSettings,
     appVersion: String,
     onWindowsModeChange: (Boolean) -> Unit,
+    onPollingRateChange: (PollingRate) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues()
 ) {
     val cs = MaterialTheme.colorScheme
@@ -89,7 +93,7 @@ fun SettingsScreen(
 
             AppearanceSection(settings)
 
-            GameplaySection(settings, onWindowsModeChange)
+            GameplaySection(settings, onWindowsModeChange, onPollingRateChange)
 
             PlayScreenSection(settings)
 
@@ -153,7 +157,11 @@ private fun AppearanceSection(settings: AppSettings) {
 }
 
 @Composable
-private fun GameplaySection(settings: AppSettings, onWindowsModeChange: (Boolean) -> Unit) {
+private fun GameplaySection(
+    settings: AppSettings,
+    onWindowsModeChange: (Boolean) -> Unit,
+    onPollingRateChange: (PollingRate) -> Unit
+) {
     val cs = MaterialTheme.colorScheme
 
     SettingsSection("GAMEPLAY") {
@@ -165,6 +173,11 @@ private fun GameplaySection(settings: AppSettings, onWindowsModeChange: (Boolean
             sub = "Legacy controller compatibility",
             checked = settings.isWindowsMode,
             onCheckedChange = onWindowsModeChange
+        )
+        Divider(cs.outlineVariant)
+        PollingRateRow(
+            rate = settings.pollingRate,
+            onChange = onPollingRateChange
         )
         Divider(cs.outlineVariant)
         HapticIntensityRow(
@@ -180,6 +193,33 @@ private fun GameplaySection(settings: AppSettings, onWindowsModeChange: (Boolean
             sub = "Resume last device on launch",
             checked = settings.autoReconnect,
             onCheckedChange = { settings.autoReconnect = it }
+        )
+    }
+}
+
+@Composable
+private fun PollingRateRow(
+    rate: PollingRate,
+    onChange: (PollingRate) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsRowPadding()
+    ) {
+        SettingsRowHeader(
+            icon = Icons.Default.Speed,
+            iconBg = cs.primaryContainer,
+            iconFg = cs.onPrimaryContainer,
+            title = "Stick update rate",
+            sub = rate.sub
+        )
+        ChoiceChips(
+            options = PollingRate.entries.map { ChipOption(it, it.label) },
+            selected = rate,
+            onSelect = onChange
         )
     }
 }
@@ -287,6 +327,14 @@ private fun ConnectionSection() {
             sub = "Gamepad over Bluetooth",
             trailingText = "Active",
             trailingColor = cs.primary
+        )
+        Divider(cs.outlineVariant)
+        SettingsRowInfo(
+            icon = Icons.Default.Wifi,
+            iconBg = cs.tertiaryContainer,
+            iconFg = cs.onTertiaryContainer,
+            title = "Reduce Bluetooth interference",
+            sub = "5 GHz Wi-Fi, or Wi-Fi off, can reduce Bluetooth stutter from 2.4 GHz interference"
         )
     }
 }

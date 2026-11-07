@@ -2,6 +2,7 @@ package com.bluetooth.gamepad.settings
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
+import com.bluetooth.gamepad.bluetooth.PollingRate
 import com.bluetooth.gamepad.layout.ControllerLayout
 import com.bluetooth.gamepad.motion.MotionMode
 import com.bluetooth.gamepad.ui.theme.AppTheme
@@ -12,6 +13,7 @@ import kotlin.reflect.KProperty
 class AppSettings(private val prefs: SharedPreferences) {
 
     var isWindowsMode by boolSetting("isWindowsDInputMode", false)
+    var pollingRate by enumSetting("pollingRate", PollingRate.DEFAULT)
     var activeLayoutId by stringSetting("activeLayoutId", ControllerLayout.DEFAULT_ID)
     var appTheme by enumSetting("appTheme", AppTheme.SYSTEM)
     var hapticIntensity by enumSetting("hapticIntensity", HapticIntensity.MEDIUM)

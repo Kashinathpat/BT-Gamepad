@@ -23,15 +23,16 @@ An elegant Android application that transforms your smartphone into a fully-feat
 
 ## Latency
 
-Measured on a POCO F5 (Android 15) paired over Bluetooth to a Windows PC.
+The **Stick update rate** setting is the minimum gap between stick updates sent to the PC. Measured on a POCO F5 (Android 15) paired over Bluetooth to a Windows 11 PC.
 
-| | Time |
-|---|---|
-| Phone send to PC, median | 10.8 ms |
-| Phone send to PC, average | 15.5 ms |
-| Stick drag, touch to PC, median | ~16 ms |
+| Setting | Median gap | Updates per second |
+|---|---|---|
+| 16 ms | 16.1 ms | about 60 |
+| 8 ms (default) | 8.1 ms | about 120 |
+| 5 ms | 5.1 ms | about 190 |
+| 4 ms | 4.1 ms | about 240 |
 
-Occasional spikes of 50 to 90 ms can happen over Bluetooth.
+Bluetooth adds its own delay on top, the same for every setting: about 5 to 10 ms on average, within about 30 to 40 ms for 95% of updates, and rare spikes of 50 to 60 ms. These were measured with 2.4 GHz Wi-Fi active, which shares the band with Bluetooth. Total touch-to-PC latency was not measured.
 
 ---
 

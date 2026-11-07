@@ -386,6 +386,10 @@ class MainActivity : ComponentActivity() {
                             settings.isWindowsMode = value
                             gamepad?.switchMode(value)
                         },
+                        onPollingRateChange = { rate ->
+                            settings.pollingRate = rate
+                            gamepad?.minStickGapMs = rate.gapMs
+                        },
                         contentPadding = innerPadding
                     )
                 }
@@ -502,6 +506,7 @@ class MainActivity : ComponentActivity() {
         if (gamepad == null) {
             gamepad = BluetoothHidGamepad(this).also { gp ->
                 gp.isWindowsDInputMode = settings.isWindowsMode
+                gp.minStickGapMs = settings.pollingRate.gapMs
                 gp.onStatusChanged = {
                     runOnUiThread {
                         val prevState = hidConnectionState.value
