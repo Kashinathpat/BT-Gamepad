@@ -17,6 +17,8 @@ import kotlin.math.abs
 // AIM maps the current rotation speed to the stick; STEERING maps tilt to the X axis.
 enum class MotionMode { AIM, STEERING }
 
+enum class MotionStick { LEFT, RIGHT }
+
 // Rotates a sensor x/y pair into the aim frame (x = pitch axis to the right, y = up the screen) for the
 // display rotation, so flipping the phone end-for-end does not invert aiming. Gyro and accelerometer
 // must share it or the yaw/pitch split breaks.

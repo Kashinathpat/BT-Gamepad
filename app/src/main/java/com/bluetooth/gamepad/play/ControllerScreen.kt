@@ -66,6 +66,7 @@ import com.bluetooth.gamepad.layout.isPressable
 import com.bluetooth.gamepad.layout.isStick
 import com.bluetooth.gamepad.motion.MotionMode
 import com.bluetooth.gamepad.motion.MotionSensorManager
+import com.bluetooth.gamepad.motion.MotionStick
 import com.bluetooth.gamepad.ui.theme.ControllerBg
 import com.bluetooth.gamepad.ui.theme.ControllerOnBtn
 import com.bluetooth.gamepad.ui.theme.OverlayPillLight
@@ -99,6 +100,7 @@ fun ControllerScreen(
     motionEnabled: Boolean = false,
     motionMode: MotionMode = MotionMode.AIM,
     motionSensitivity: Float = 90f,
+    motionStick: MotionStick = MotionStick.RIGHT,
     motionInvertX: Boolean = false,
     motionInvertY: Boolean = false,
     oledMode: Boolean = false,
@@ -137,6 +139,11 @@ fun ControllerScreen(
             motionManager.stop()
             gate.close(gamepad)
         }
+    }
+
+    LaunchedEffect(motionStick) {
+        gate.stick = motionStick
+        motionManager.recenter()
     }
 
     LaunchedEffect(motionSensitivity, motionInvertX, motionInvertY) {

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.gamepad.motion.MotionMode
 import com.bluetooth.gamepad.motion.MotionSensorManager
+import com.bluetooth.gamepad.motion.MotionStick
 import com.bluetooth.gamepad.ui.theme.AppTheme
 import com.bluetooth.gamepad.util.HapticIntensity
 import com.bluetooth.gamepad.util.obtainVibrator
@@ -271,7 +272,7 @@ private fun MotionSection(settings: AppSettings) {
             iconBg = cs.tertiaryContainer,
             iconFg = cs.onTertiaryContainer,
             title = "Motion controls",
-            sub = "Gyroscope maps to right stick",
+            sub = "Gyroscope drives a stick",
             checked = settings.motionEnabled,
             onCheckedChange = { settings.motionEnabled = it }
         )
@@ -280,6 +281,13 @@ private fun MotionSection(settings: AppSettings) {
             MotionModeRow(
                 mode = settings.motionMode,
                 onChange = { settings.motionMode = it }
+            )
+            Divider(cs.outlineVariant)
+            MotionStickRow(
+                stick = if (settings.motionMode == MotionMode.AIM) settings.aimStick else settings.steeringStick,
+                onChange = {
+                    if (settings.motionMode == MotionMode.AIM) settings.aimStick = it else settings.steeringStick = it
+                }
             )
             Divider(cs.outlineVariant)
             MotionSensitivityRow(
@@ -634,6 +642,26 @@ private fun MotionSensitivityRow(
             Text("Low", fontSize = 10.sp, color = cs.onSurfaceVariant)
             Text("High", fontSize = 10.sp, color = cs.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun MotionStickRow(
+    stick: MotionStick,
+    onChange: (MotionStick) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val options = listOf(MotionStick.LEFT to "Left stick", MotionStick.RIGHT to "Right stick")
+        .map { (value, label) -> ChipOption(value, label) }
+    Column(modifier = Modifier.fillMaxWidth().settingsRowPadding()) {
+        SettingsRowHeader(
+            icon = Icons.Default.Sensors,
+            iconBg = cs.tertiaryContainer,
+            iconFg = cs.onTertiaryContainer,
+            title = "Motion stick",
+            sub = "Which stick this mode moves"
+        )
+        ChoiceChips(options = options, selected = stick, onSelect = onChange)
     }
 }
 

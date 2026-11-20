@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.bluetooth.gamepad.bluetooth.PollingRate
 import com.bluetooth.gamepad.layout.ControllerLayout
 import com.bluetooth.gamepad.motion.MotionMode
+import com.bluetooth.gamepad.motion.MotionStick
 import com.bluetooth.gamepad.ui.theme.AppTheme
 import com.bluetooth.gamepad.util.HapticIntensity
 import kotlin.reflect.KProperty
@@ -21,6 +22,8 @@ class AppSettings(private val prefs: SharedPreferences) {
     var motionMode by enumSetting("motionMode", MotionMode.AIM)
     // Degrees/second of rotation for full stick deflection (lower = faster).
     var motionSensitivity by floatSetting("motionSensDps", 90f)
+    var aimStick by enumSetting("aimStick", MotionStick.RIGHT)
+    var steeringStick by enumSetting("steeringStick", MotionStick.LEFT)
     var motionInvertX by boolSetting("motionInvertX", false)
     var motionInvertY by boolSetting("motionInvertY", false)
     var autoReconnect by boolSetting("autoReconnect", true)

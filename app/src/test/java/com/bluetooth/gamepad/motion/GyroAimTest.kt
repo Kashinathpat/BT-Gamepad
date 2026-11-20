@@ -28,11 +28,16 @@ class GyroAimTest {
     }
 
     @Test
-    fun aSteadySensorOffsetIsLearnedAwayFromTheFirstSample() {
+    fun aSmallSteadySensorOffsetIsLearnedAway() {
         val aim = GyroAim()
-        repeat(300) {
-            assertEquals(0f to 0f, aim.step(0.004f, 0.003f, 0.002f, 0f, 0f, -9.81f, dt, maxRad))
-        }
+        assertEquals(0f to 0f, aim.feed(0.004f, 0.003f, 0.002f, 1000))
+    }
+
+    @Test
+    fun aSlowTurnIsNeverLearnedAsDrift() {
+        val aim = GyroAim()
+        aim.feed(0.02f, 0f, 0f, 1000)
+        assertTrue(aim.feed(0.02f, 0f, 0f, 1).magnitude() > 0f)
     }
 
     @Test

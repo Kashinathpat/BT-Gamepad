@@ -1,5 +1,6 @@
 package com.bluetooth.gamepad
 
+import com.bluetooth.gamepad.motion.MotionMode
 import android.app.ActivityManager
 import android.Manifest
 import android.annotation.SuppressLint
@@ -262,6 +263,7 @@ class MainActivity : ComponentActivity() {
             motionEnabled = settings.motionEnabled,
             motionMode = settings.motionMode,
             motionSensitivity = settings.motionSensitivity,
+            motionStick = if (settings.motionMode == MotionMode.AIM) settings.aimStick else settings.steeringStick,
             motionInvertX = settings.motionInvertX,
             motionInvertY = settings.motionInvertY,
             oledMode = settings.oledMode,

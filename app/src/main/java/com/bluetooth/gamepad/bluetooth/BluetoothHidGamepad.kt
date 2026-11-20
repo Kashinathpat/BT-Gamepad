@@ -1,5 +1,6 @@
 package com.bluetooth.gamepad.bluetooth
 
+import com.bluetooth.gamepad.motion.MotionStick
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
@@ -580,17 +581,23 @@ class BluetoothHidGamepad(context: Context) {
         }
     }
 
+    // Each stick has two independent input sources, on-screen touch and motion (gyro).
+    // Each source updates only its own component; the gamepad composes them into the single
+    // axis so there is exactly one writer for each report byte and the two never race.
+    private var leftTouchX = 0f
+    private var leftTouchY = 0f
+    private var leftMotionX = 0f
+    private var leftMotionY = 0f
+
     fun setLeftStick(x: Float, y: Float) {
         synchronized(reportLock) {
-            report[2] = floatToByte(x)
-            report[3] = floatToByte(y)
+            leftTouchX = x
+            leftTouchY = y
+            applyLeftStick()
             sendReportLocked()
         }
     }
 
-    // Right stick has two independent input sources — on-screen touch and motion (gyro).
-    // Each source updates only its own component; the gamepad composes them into the single
-    // axis so there is exactly one writer for report[4]/report[5] and the two never race.
     private var rightTouchX = 0f
     private var rightTouchY = 0f
     private var rightMotionX = 0f
@@ -605,13 +612,24 @@ class BluetoothHidGamepad(context: Context) {
         }
     }
 
-    fun setRightStickMotion(x: Float, y: Float) {
+    // Motion drives one stick at a time; the other stick's motion component is cleared.
+    fun setMotionStick(stick: MotionStick, x: Float, y: Float) {
         synchronized(reportLock) {
-            rightMotionX = x
-            rightMotionY = y
+            val left = stick == MotionStick.LEFT
+            leftMotionX = if (left) x else 0f
+            leftMotionY = if (left) y else 0f
+            rightMotionX = if (left) 0f else x
+            rightMotionY = if (left) 0f else y
+            applyLeftStick()
             applyRightStick()
             sendReportLocked()
         }
+    }
+
+    // Must be called while holding reportLock.
+    private fun applyLeftStick() {
+        report[2] = floatToByte(leftTouchX + leftMotionX)
+        report[3] = floatToByte(leftTouchY + leftMotionY)
     }
 
     // Must be called while holding reportLock.
@@ -623,6 +641,10 @@ class BluetoothHidGamepad(context: Context) {
     // Zeroes the report and the cached stick components. Must be called while holding reportLock.
     private fun resetReport() {
         report.fill(0)
+        leftTouchX = 0f
+        leftTouchY = 0f
+        leftMotionX = 0f
+        leftMotionY = 0f
         rightTouchX = 0f
         rightTouchY = 0f
         rightMotionX = 0f
@@ -633,7 +655,7 @@ class BluetoothHidGamepad(context: Context) {
 
     private fun floatToByte(f: Float): Byte {
         val clamped = f.coerceIn(-1f, 1f)
-        return (clamped * 127f).toInt().toByte()
+        return Math.round(clamped * 127f).toByte()
     }
 
     // Must be called while holding reportLock.
