@@ -59,8 +59,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.gamepad.motion.MotionMode
+import com.bluetooth.gamepad.motion.sensitivityText
+import com.bluetooth.gamepad.motion.sensitivityToSlider
+import com.bluetooth.gamepad.motion.sliderToSensitivity
 import com.bluetooth.gamepad.motion.MotionSensorManager
 import com.bluetooth.gamepad.motion.MotionStick
+import com.bluetooth.gamepad.ui.ChipOption
+import com.bluetooth.gamepad.ui.ChoiceChips
 import com.bluetooth.gamepad.ui.theme.AppTheme
 import com.bluetooth.gamepad.util.HapticIntensity
 import com.bluetooth.gamepad.util.obtainVibrator
@@ -423,42 +428,6 @@ private fun SettingsRowHeader(
     }
 }
 
-private class ChipOption<T>(val value: T, val label: String, val enabled: Boolean = true)
-
-@Composable
-private fun <T> ChoiceChips(options: List<ChipOption<T>>, selected: T, onSelect: (T) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { option ->
-            val active = option.value == selected && option.enabled
-            Surface(
-                onClick = { if (option.enabled) onSelect(option.value) },
-                enabled = option.enabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp),
-                shape = RoundedCornerShape(999.dp),
-                color = if (active) cs.primary else cs.surfaceContainerHigh,
-                border = if (active) null else BorderStroke(1.dp, cs.outlineVariant)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        option.label,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (active) cs.onPrimary else cs.onSurface
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun HapticIntensityRow(
     intensity: HapticIntensity,
@@ -604,11 +573,6 @@ private fun MotionSensitivityRow(
     onChange: (Float) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    // Sensitivity is deg/s for full stick deflection (30..180, lower = faster).
-    // Slider is inverted so dragging right feels faster.
-    val min = MotionSensorManager.SENS_MIN_DPS
-    val max = MotionSensorManager.SENS_MAX_DPS
-    val sliderValue = 1f - (sensitivity.coerceIn(min, max) - min) / (max - min)
 
     Column(modifier = Modifier.fillMaxWidth().settingsRowPadding()) {
         SettingsRowHeader(
@@ -616,14 +580,11 @@ private fun MotionSensitivityRow(
             iconBg = cs.tertiaryContainer,
             iconFg = cs.onTertiaryContainer,
             title = "Sensitivity",
-            sub = when {
-                mode == MotionMode.STEERING -> "Full lock at ${(32f * sensitivity / 90f).toInt()} deg tilt"
-                else -> "Full deflection at ${sensitivity.toInt()} deg/s"
-            }
+            sub = sensitivityText(mode, sensitivity)
         )
         Slider(
-            value = sliderValue,
-            onValueChange = { v -> onChange(max - v * (max - min)) },
+            value = sensitivityToSlider(sensitivity),
+            onValueChange = { onChange(sliderToSensitivity(it)) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)

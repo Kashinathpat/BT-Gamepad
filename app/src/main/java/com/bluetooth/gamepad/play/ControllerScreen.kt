@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.ExploreOff
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,12 +58,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bluetooth.gamepad.R
 import com.bluetooth.gamepad.bluetooth.BluetoothHidGamepad
 import com.bluetooth.gamepad.bluetooth.BtAccess
+import com.bluetooth.gamepad.bluetooth.PollingRate
 import com.bluetooth.gamepad.layout.ControllerLayout
 import com.bluetooth.gamepad.layout.baseId
 import com.bluetooth.gamepad.layout.isPressable
@@ -110,6 +117,8 @@ fun ControllerScreen(
     blockEdgeGestures: Boolean = false,
     quickPillAt: Offset? = null,
     onQuickPillMoved: (Offset) -> Unit = {},
+    pollingRate: PollingRate = PollingRate.DEFAULT,
+    tuning: LiveTuning = LiveTuning(),
     onStopClick: () -> Unit
 ) {
     val density = LocalDensity.current.density
@@ -371,6 +380,18 @@ fun ControllerScreen(
             motionAvailable = motionAvailable,
             gyroOn = gyroOn.value,
             onGyroToggle = { gyroOn.value = !gyroOn.value },
+            tuningContent = { close ->
+                LiveTuningPanel(
+                    mode = motionMode,
+                    motionAvailable = motionAvailable,
+                    sensitivity = motionSensitivity,
+                    invertX = motionInvertX,
+                    invertY = motionInvertY,
+                    pollingRate = pollingRate,
+                    tuning = tuning,
+                    onClose = close
+                )
+            },
             onBack = onStopClick
         )
 
@@ -437,10 +458,12 @@ private fun QuickPill(
     motionAvailable: Boolean,
     gyroOn: Boolean,
     onGyroToggle: () -> Unit,
+    tuningContent: @Composable (onClose: () -> Unit) -> Unit,
     onBack: () -> Unit
 ) {
     val expanded = remember { mutableStateOf(true) }
     val layoutMenu = remember { mutableStateOf(false) }
+    val tuneOpen = remember { mutableStateOf(false) }
     val size = remember { mutableStateOf(IntSize.Zero) }
     val moving = remember(savedAt) { mutableStateOf<Offset?>(null) }
     // Sits below system overlays that some phones draw over the top centre.
@@ -498,6 +521,16 @@ private fun QuickPill(
                     }
                 }
             }
+            Box {
+                IconButton(onClick = { tuneOpen.value = !tuneOpen.value }, modifier = Modifier.size(PillButton)) {
+                    Icon(Icons.Default.Tune, contentDescription = "Live tuning", tint = ControllerOnBtn, modifier = Modifier.size(PillIcon))
+                }
+                if (tuneOpen.value) {
+                    Popup(popupPositionProvider = tuningPopupPosition, properties = PopupProperties(focusable = false)) {
+                        tuningContent { tuneOpen.value = false }
+                    }
+                }
+            }
             if (motionAvailable) {
                 IconButton(onClick = onGyroToggle, modifier = Modifier.size(PillButton)) {
                     Icon(
@@ -516,11 +549,20 @@ private fun QuickPill(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
-            IconButton(onClick = { expanded.value = false }, modifier = Modifier.size(PillButton)) {
+            IconButton(onClick = { expanded.value = false; tuneOpen.value = false }, modifier = Modifier.size(PillButton)) {
                 Icon(Icons.Default.ChevronLeft, contentDescription = "Collapse", tint = ControllerOnBtn, modifier = Modifier.size(PillIcon))
             }
         }
     }
+}
+
+private val tuningPopupPosition = object : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ) = tuningPanelPosition(anchorBounds, windowSize, popupContentSize)
 }
 
 private fun vibrateForIntensity(vibrator: Vibrator, intensity: HapticIntensity) {

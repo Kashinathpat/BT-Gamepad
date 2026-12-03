@@ -1,6 +1,5 @@
 package com.bluetooth.gamepad.bluetooth
 
-import com.bluetooth.gamepad.motion.MotionStick
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
@@ -20,6 +19,7 @@ import android.util.Log
 import android.widget.Toast
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
+import com.bluetooth.gamepad.motion.MotionStick
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -247,6 +247,7 @@ class BluetoothHidGamepad(context: Context) {
     private var sendsSuppressed = false
 
     var onStatusChanged: (() -> Unit)? = null
+    var onConnectRejected: (() -> Unit)? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val registerAttempts = AtomicInteger(0)
@@ -517,6 +518,7 @@ class BluetoothHidGamepad(context: Context) {
             activeDevice = null
             connectionState = BluetoothProfile.STATE_DISCONNECTED
             resetSenderState()
+            onConnectRejected?.invoke()
         }
         onStatusChanged?.invoke()
     }

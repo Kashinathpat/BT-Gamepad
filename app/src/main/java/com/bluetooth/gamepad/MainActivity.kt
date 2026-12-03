@@ -1,6 +1,5 @@
 package com.bluetooth.gamepad
 
-import com.bluetooth.gamepad.motion.MotionMode
 import android.app.ActivityManager
 import android.Manifest
 import android.annotation.SuppressLint
@@ -49,12 +48,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.bluetooth.gamepad.bluetooth.BluetoothHidGamepad
 import com.bluetooth.gamepad.bluetooth.BtAccess
 import com.bluetooth.gamepad.bluetooth.GamepadForegroundService
+import com.bluetooth.gamepad.bluetooth.PollingRate
 import com.bluetooth.gamepad.connection.ConnectionScreen
 import com.bluetooth.gamepad.layout.ControllerLayout
 import com.bluetooth.gamepad.layout.EditorSession
 import com.bluetooth.gamepad.layout.LayoutRepository
 import com.bluetooth.gamepad.layout.LayoutsScreen
 import com.bluetooth.gamepad.layout.editor.LayoutEditorScreen
+import com.bluetooth.gamepad.motion.MotionMode
+import com.bluetooth.gamepad.play.LiveTuning
 import com.bluetooth.gamepad.play.ControllerScreen
 import com.bluetooth.gamepad.settings.AppSettings
 import com.bluetooth.gamepad.settings.SettingsScreen
@@ -243,6 +245,14 @@ class MainActivity : ComponentActivity() {
         val playLayouts = androidx.compose.runtime.remember(layoutsRefreshKey.value, settings.activeLayoutId) {
             layoutRepo.getAll()
         }
+        val tuning = androidx.compose.runtime.remember {
+            LiveTuning(
+                onSensitivity = { settings.motionSensitivity = it },
+                onInvertX = { settings.motionInvertX = it },
+                onInvertY = { settings.motionInvertY = it },
+                onPollingRate = { setPollingRate(it) }
+            )
+        }
         val activeLayout = androidx.compose.runtime.remember(layoutsRefreshKey.value, settings.activeLayoutId) {
             layoutRepo.load(settings.activeLayoutId)
         }
@@ -275,6 +285,8 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.ui.geometry.Offset(settings.quickPillX, settings.quickPillY)
             } else null,
             onQuickPillMoved = { settings.quickPillX = it.x; settings.quickPillY = it.y },
+            pollingRate = settings.pollingRate,
+            tuning = tuning,
             onStopClick = closeController
         )
     }
@@ -358,8 +370,12 @@ class MainActivity : ComponentActivity() {
                         activeDInputMode = gamepad?.isWindowsDInputMode ?: false,
                         onConnectDevice = { device -> connectTo(device) },
                         onCancelConnect = { device ->
-                            userCancelledConnect = true
-                            gamepad?.cancelConnect(device)
+                            if (device.address == connectingDevice?.address) {
+                                cancelConnecting()
+                            } else {
+                                userCancelledConnect = true
+                                gamepad?.cancelConnect(device)
+                            }
                         },
                         onDisconnectDevice = { device ->
                             userCancelledConnect = true
@@ -391,10 +407,7 @@ class MainActivity : ComponentActivity() {
                             settings.isWindowsMode = value
                             gamepad?.switchMode(value)
                         },
-                        onPollingRateChange = { rate ->
-                            settings.pollingRate = rate
-                            gamepad?.minStickGapMs = rate.gapMs
-                        },
+                        onPollingRateChange = { setPollingRate(it) },
                         contentPadding = innerPadding
                     )
                 }
@@ -464,8 +477,30 @@ class MainActivity : ComponentActivity() {
             connectingDevice = null
             return
         }
+        val gp = gamepad
         userCancelledConnect = true
-        gamepad?.cancelConnect(device)
+        gp?.cancelConnect(device)
+        // A connect still queued behind registration never reaches the stack, so no disconnect report clears the card.
+        if (gp == null || gp.connectionState == BluetoothProfile.STATE_DISCONNECTED) {
+            userCancelledConnect = false
+            connectingName.value = ""
+            connectingDevice = null
+        }
+    }
+
+    private fun setPollingRate(rate: PollingRate) {
+        settings.pollingRate = rate
+        gamepad?.minStickGapMs = rate.gapMs
+    }
+
+    // A rejected request never shows as CONNECTING, so the status handler cannot tell it from a queued connect.
+    private fun onConnectRejected() {
+        runOnUiThread {
+            connectFailedName.value = connectingName.value.ifEmpty { "the device" }
+            connectingName.value = ""
+            connectingDevice = null
+            switchingTo = null
+        }
     }
 
     private fun requestNotificationsIfNeeded() {
@@ -512,6 +547,7 @@ class MainActivity : ComponentActivity() {
             gamepad = BluetoothHidGamepad(this).also { gp ->
                 gp.isWindowsDInputMode = settings.isWindowsMode
                 gp.minStickGapMs = settings.pollingRate.gapMs
+                gp.onConnectRejected = { onConnectRejected() }
                 gp.onStatusChanged = {
                     runOnUiThread {
                         val prevState = hidConnectionState.value

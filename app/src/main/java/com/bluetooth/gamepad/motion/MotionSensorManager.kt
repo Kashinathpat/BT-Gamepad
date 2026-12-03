@@ -80,7 +80,7 @@ class MotionSensorManager(private val context: Context) {
     companion object {
         private const val SENSOR_PERIOD_US = 5000
         private const val EMIT_EPSILON = 0.004f
-        private const val STEERING_RANGE_DEG = 32.0
+        const val STEERING_RANGE_DEG = 32.0
         private const val ROTATION_POLL_MS = 250L
         const val SENS_MIN_DPS = 30f
         const val SENS_MAX_DPS = 180f
