@@ -36,6 +36,9 @@ class AppSettings(private val prefs: SharedPreferences) {
     var quickPillY by floatSetting("quickPillY", -1f)
     var lastDeviceAddress by SavedState(prefs.getString("lastDeviceAddress", null)) { putString("lastDeviceAddress", it) }
 
+    // Version whose release notes were last shown; empty until the first launch has recorded one.
+    var lastSeenVersion by stringSetting("lastSeenVersion", "")
+
     fun wasPermissionDenied(permission: String): Boolean = prefs.getBoolean("denied_$permission", false)
 
     fun markPermissionDenied(permission: String) {

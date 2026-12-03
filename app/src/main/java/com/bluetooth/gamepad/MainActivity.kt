@@ -59,6 +59,11 @@ import com.bluetooth.gamepad.motion.MotionMode
 import com.bluetooth.gamepad.play.LiveTuning
 import com.bluetooth.gamepad.play.ControllerScreen
 import com.bluetooth.gamepad.settings.AppSettings
+import com.bluetooth.gamepad.settings.ChangelogScreen
+import com.bluetooth.gamepad.settings.ReleaseNotes
+import com.bluetooth.gamepad.settings.WhatsNewDialog
+import com.bluetooth.gamepad.settings.readChangelog
+import com.bluetooth.gamepad.settings.whatsNewToShow
 import com.bluetooth.gamepad.settings.SettingsScreen
 import com.bluetooth.gamepad.ui.theme.BtGamepadTheme
 import java.lang.reflect.Method
@@ -67,7 +72,10 @@ enum class NavTab { CONNECT, LAYOUTS, SETTINGS }
 
 class MainActivity : ComponentActivity() {
 
+    private val appVersionName by lazy { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }
     private val controllerVisible = mutableStateOf(false)
+    private val changelogVisible = mutableStateOf(false)
+    private val whatsNew = mutableStateOf<ReleaseNotes?>(null)
     private val hidProfileConnected = mutableStateOf(false)
     private val hidAppRegistered = mutableStateOf(false)
     private val hidConnectionState = mutableStateOf(BluetoothProfile.STATE_DISCONNECTED)
@@ -107,7 +115,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { allowed ->
         if (allowed) {
-            settings.clearPermissionDenied(Manifest.permission.BLUETOOTH_CONNECT)
+            clearConnectDenied()
             btAccess.value = BtAccess.GRANTED
             initGamepad()
             requestNotificationsIfNeeded()
@@ -194,6 +202,7 @@ class MainActivity : ComponentActivity() {
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED
         )
 
+        whatsNew.value = pendingWhatsNew()
         enableEdgeToEdge()
         setContent {
             BtGamepadTheme(appTheme = settings.appTheme) {
@@ -201,7 +210,11 @@ class MainActivity : ComponentActivity() {
                 when {
                     controllerVisible.value -> PlayContent()
                     editingLayout.value != null && editorSession.value != null -> EditorContent()
-                    else -> MainTabs()
+                    changelogVisible.value -> ChangelogContent()
+                    else -> {
+                        MainTabs()
+                        WhatsNewPrompt()
+                    }
                 }
             }
         }
@@ -317,6 +330,32 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun ChangelogContent() {
+        BackHandler { changelogVisible.value = false }
+        ChangelogScreen(appVersion = appVersionName, onBack = { changelogVisible.value = false })
+    }
+
+    @Composable
+    private fun WhatsNewPrompt() {
+        val notes = whatsNew.value ?: return
+        WhatsNewDialog(
+            release = notes,
+            onDismiss = { whatsNew.value = null },
+            onSeeAll = {
+                whatsNew.value = null
+                changelogVisible.value = true
+            }
+        )
+    }
+
+    // Recorded at once, so the notes appear a single time even if the app is closed with the dialog open.
+    private fun pendingWhatsNew(): ReleaseNotes? {
+        val notes = whatsNewToShow(settings.lastSeenVersion, appVersionName, readChangelog(this))
+        settings.lastSeenVersion = appVersionName
+        return notes
+    }
+
+    @Composable
     private fun MainTabs() {
         val cs = MaterialTheme.colorScheme
         Scaffold(
@@ -406,12 +445,13 @@ class MainActivity : ComponentActivity() {
                     }
                     NavTab.SETTINGS -> SettingsScreen(
                         settings = settings,
-                        appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
+                        appVersion = appVersionName,
                         onWindowsModeChange = { value ->
                             settings.isWindowsMode = value
                             gamepad?.switchMode(value)
                         },
                         onPollingRateChange = { setPollingRate(it) },
+                        onOpenChangelog = { changelogVisible.value = true },
                         contentPadding = innerPadding
                     )
                 }
@@ -524,6 +564,11 @@ class MainActivity : ComponentActivity() {
         return settings.wasPermissionDenied(permission)
     }
 
+    // The connect permission only exists from Android 12, so older versions never stored a denial for it.
+    private fun clearConnectDenied() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) settings.clearPermissionDenied(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
     private fun openAppSettings() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
@@ -622,7 +667,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         bluetoothOn.value = isBluetoothEnabled()
         if (hasConnectPermission()) {
-            settings.clearPermissionDenied(Manifest.permission.BLUETOOTH_CONNECT)
+            clearConnectDenied()
             if (btAccess.value != BtAccess.GRANTED) {
                 btAccess.value = BtAccess.GRANTED
                 requestNotificationsIfNeeded()

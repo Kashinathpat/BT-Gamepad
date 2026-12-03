@@ -2,6 +2,7 @@ package com.bluetooth.gamepad.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Games
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Phonelink
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SettingsBrightness
@@ -83,6 +85,7 @@ fun SettingsScreen(
     appVersion: String,
     onWindowsModeChange: (Boolean) -> Unit,
     onPollingRateChange: (PollingRate) -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues()
 ) {
     val cs = MaterialTheme.colorScheme
@@ -107,7 +110,7 @@ fun SettingsScreen(
 
             ConnectionSection()
 
-            AboutSection(appVersion)
+            AboutSection(appVersion, onOpenChangelog)
         }
     }
 }
@@ -351,10 +354,19 @@ private fun ConnectionSection() {
 }
 
 @Composable
-private fun AboutSection(appVersion: String) {
+private fun AboutSection(appVersion: String, onOpenChangelog: () -> Unit) {
     val cs = MaterialTheme.colorScheme
 
     SettingsSection("ABOUT", bottomGap = 16.dp) {
+        SettingsRowInfo(
+            icon = Icons.Default.NewReleases,
+            iconBg = cs.surfaceContainerHigh,
+            iconFg = cs.onSurface,
+            title = "What's new",
+            sub = "Changes in each version",
+            onClick = onOpenChangelog
+        )
+        Divider(cs.outlineVariant)
         SettingsRowInfo(
             icon = Icons.Default.Info,
             iconBg = cs.surfaceContainerHigh,
@@ -368,7 +380,7 @@ private fun AboutSection(appVersion: String) {
 }
 
 @Composable
-private fun SettingsSection(
+internal fun SettingsSection(
     title: String,
     bottomGap: Dp = 24.dp,
     innerPadding: Dp = 0.dp,
@@ -538,7 +550,8 @@ private fun SettingsRowInfo(
     title: String,
     sub: String?,
     trailingText: String? = null,
-    trailingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    trailingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: (() -> Unit)? = null
 ) {
     SettingsRowHeader(
         icon = icon,
@@ -548,6 +561,7 @@ private fun SettingsRowInfo(
         sub = sub,
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .settingsRowPadding(),
         trailing = if (trailingText != null) {
             { Text(trailingText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = trailingColor) }
