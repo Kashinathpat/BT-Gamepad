@@ -332,9 +332,7 @@ private fun ConnectionSection() {
             iconBg = cs.primaryContainer,
             iconFg = cs.onPrimaryContainer,
             title = "HID profile",
-            sub = "Gamepad over Bluetooth",
-            trailingText = "Active",
-            trailingColor = cs.primary
+            sub = "Gamepad over Bluetooth"
         )
         Divider(cs.outlineVariant)
         SettingsRowInfo(
@@ -352,14 +350,6 @@ private fun AboutSection(appVersion: String) {
     val cs = MaterialTheme.colorScheme
 
     SettingsSection("ABOUT", bottomGap = 16.dp) {
-        SettingsRowInfo(
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            iconBg = cs.surfaceContainerHigh,
-            iconFg = cs.onSurface,
-            title = "Help & feedback",
-            sub = "Docs, diagnostics, report an issue"
-        )
-        Divider(cs.outlineVariant)
         SettingsRowInfo(
             icon = Icons.Default.Info,
             iconBg = cs.surfaceContainerHigh,

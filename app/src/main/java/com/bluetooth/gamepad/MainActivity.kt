@@ -243,6 +243,9 @@ class MainActivity : ComponentActivity() {
         val playLayouts = androidx.compose.runtime.remember(layoutsRefreshKey.value, settings.activeLayoutId) {
             layoutRepo.getAll()
         }
+        val activeLayout = androidx.compose.runtime.remember(layoutsRefreshKey.value, settings.activeLayoutId) {
+            layoutRepo.load(settings.activeLayoutId)
+        }
         ControllerScreen(
             gamepad = gamepad,
             isWindowsMode = settings.isWindowsMode,
@@ -254,7 +257,7 @@ class MainActivity : ComponentActivity() {
             onReconnect = { connectLastDevice() },
             onEnableBluetooth = { requestEnableBluetooth() },
             layout = previewLayout.value
-                ?: layoutRepo.load(settings.activeLayoutId)
+                ?: activeLayout
                 ?: ControllerLayout.default(),
             // A Test preview shows unsaved edits, so switching layouts is not offered there.
             layouts = if (previewLayout.value == null) playLayouts else emptyList(),

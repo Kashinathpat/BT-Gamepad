@@ -13,6 +13,8 @@ import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 // AIM maps the current rotation speed to the stick; STEERING maps tilt to the X axis.
 enum class MotionMode { AIM, STEERING }
@@ -28,6 +30,10 @@ internal fun rotateToAimFrame(rotation: Int, x: Float, y: Float): Pair<Float, Fl
     Surface.ROTATION_180 -> -x to -y
     else -> x to y
 }
+
+// Elevation of the screen's x axis above the horizon. Unlike getOrientation's roll it stays smooth when the
+// phone is held upright like a wheel, where the screen normal is level.
+internal fun steeringRoll(r: FloatArray): Float = atan2(-r[6], hypot(r[7], r[8]))
 
 class MotionSensorManager(private val context: Context) {
 
@@ -60,6 +66,8 @@ class MotionSensorManager(private val context: Context) {
     private var wasActive = false
 
     private var steeringCenter: Float? = null
+    private val rotationMatrix = FloatArray(9)
+    private val remappedMatrix = FloatArray(9)
     // Set from the main thread, applied on the sensor thread so it never races a sample in progress.
     @Volatile private var recenterRequested = false
 
@@ -145,17 +153,15 @@ class MotionSensorManager(private val context: Context) {
     }
 
     private fun steeringValues(event: SensorEvent): Pair<Float, Float> {
-        val matrix = FloatArray(9)
-        val remapped = FloatArray(9)
-        SensorManager.getRotationMatrixFromVector(matrix, event.values)
+        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
         val (axisX, axisY) = when (displayRotation()) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
             Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
             Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
             else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
         }
-        SensorManager.remapCoordinateSystem(matrix, axisX, axisY, remapped)
-        val roll = SensorManager.getOrientation(remapped, FloatArray(3))[2]
+        SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remappedMatrix)
+        val roll = steeringRoll(remappedMatrix)
         val center = steeringCenter ?: roll.also { steeringCenter = it }
         var delta = roll - center
         while (delta > PI) delta -= (2 * PI).toFloat()
@@ -170,7 +176,10 @@ class MotionSensorManager(private val context: Context) {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastRotationCheckMs >= ROTATION_POLL_MS) {
             lastRotationCheckMs = now
-            cachedRotation = readDisplayRotation()
+            val rotation = readDisplayRotation()
+            // Roll is measured in the rotated frame, so a centre taken before the flip no longer matches.
+            if (rotation != cachedRotation) steeringCenter = null
+            cachedRotation = rotation
         }
         return cachedRotation
     }

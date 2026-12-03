@@ -128,10 +128,9 @@ class GyroAimTest {
     @Test
     fun resetForgetsTheLearnedSensorOffset() {
         val aim = GyroAim()
-        assertEquals(0f to 0f, aim.step(0.02f, 0f, 0f, 0f, 0f, -9.81f, dt, maxRad))
+        assertEquals(0f to 0f, aim.feed(0.005f, 0f, 0f, 1000))
         aim.reset()
-        aim.step(0f, 0f, 0f, 0f, 0f, -9.81f, dt, maxRad)
-        assertTrue(aim.feed(0.02f, 0f, 0f, 40).magnitude() > 0f)
+        assertTrue(aim.feed(0.005f, 0f, 0f, 40).magnitude() > 0f)
     }
 
     @Test

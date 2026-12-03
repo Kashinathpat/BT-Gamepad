@@ -41,6 +41,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -119,8 +122,20 @@ fun ControllerScreen(
     val motionAvailable = motionEnabled && motionManager.isModeAvailable(motionMode)
     val isConnected = connectionState == BluetoothProfile.STATE_CONNECTED
 
-    // Finger moves are otherwise held until the next frame; sticks want every touch sample as it arrives.
+    // While paused nothing may stay pressed or keep driving a stick, so the input and sensor effects below restart on this.
     val view = LocalView.current
+    val resumed = remember { mutableStateOf(true) }
+    DisposableEffect(view) {
+        val lifecycle = view.findViewTreeLifecycleOwner()?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) resumed.value = false
+            else if (event == Lifecycle.Event.ON_RESUME) resumed.value = true
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+
+    // Finger moves are otherwise held until the next frame; sticks want every touch sample as it arrives.
     DisposableEffect(view) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) view.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
         onDispose {
@@ -130,8 +145,8 @@ fun ControllerScreen(
 
     // Keyed only on what changes the sensor or where it sends; tunables go through updateTuning below so
     // a slider drag does not restart the sensor thread and rerun bias calibration.
-    DisposableEffect(motionEnabled, motionMode, gamepad) {
-        if (motionAvailable) {
+    DisposableEffect(motionEnabled, motionMode, gamepad, resumed.value) {
+        if (motionAvailable && resumed.value) {
             motionManager.onMotion = { x, y -> gate.emit(gamepad, x, y) }
             motionManager.start(motionMode, motionSensitivity, motionInvertX, motionInvertY)
         }
@@ -198,7 +213,7 @@ fun ControllerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(controls) {
+                .pointerInput(controls, resumed.value) {
                     // On (re)start, release everything: a finger held across a layout/orientation
                     // change is not re-adopted (it cannot be told apart from a finger sliding in), so
                     // releasing here guarantees nothing stays stuck.
