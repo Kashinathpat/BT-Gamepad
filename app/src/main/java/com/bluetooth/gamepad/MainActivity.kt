@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { allowed ->
         if (allowed) {
+            settings.clearPermissionDenied(Manifest.permission.BLUETOOTH_CONNECT)
             btAccess.value = BtAccess.GRANTED
             initGamepad()
             requestNotificationsIfNeeded()
@@ -123,7 +124,10 @@ class MainActivity : ComponentActivity() {
         val action = afterPermission
         afterPermission = null
         when {
-            allowed -> action?.invoke()
+            allowed -> {
+                settings.clearPermissionDenied(pendingPermission)
+                action?.invoke()
+            }
             isPermanentlyDenied(pendingPermission) -> {
                 Toast.makeText(this, "Allow it in app settings", Toast.LENGTH_SHORT).show()
                 openAppSettings()
@@ -618,11 +622,16 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         bluetoothOn.value = isBluetoothEnabled()
         if (hasConnectPermission()) {
+            settings.clearPermissionDenied(Manifest.permission.BLUETOOTH_CONNECT)
             if (btAccess.value != BtAccess.GRANTED) {
                 btAccess.value = BtAccess.GRANTED
                 requestNotificationsIfNeeded()
             }
             if (gamepad == null || gamepad !== BluetoothHidGamepad.current) initGamepad()
+        } else {
+            // Revoked while the app was away: show the access prompt again and skip the Bluetooth calls below.
+            if (btAccess.value == BtAccess.GRANTED) btAccess.value = BtAccess.NEEDED
+            return
         }
         val gp = gamepad ?: return
         updateGamepadService(gp.connectionState)
@@ -668,8 +677,13 @@ class MainActivity : ComponentActivity() {
 
     private fun startDiscovery() {
         try {
-            val manager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            manager?.adapter?.startDiscovery()
+            val adapter = (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return
+            if (!adapter.startDiscovery() && !adapter.isDiscovering) {
+                // Before Android 12 a scan returns false, with no message, while system Location is off.
+                val hint = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) "Turn on Location in phone settings to scan"
+                else "Scan didn't start. Check that Bluetooth is on"
+                Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
+            }
         } catch (_: SecurityException) { }
     }
 
@@ -694,19 +708,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pairDevice(device: BluetoothDevice) {
-        try {
+        val started = try {
             pendingPairAddress = device.address
             device.createBond()
-        } catch (_: SecurityException) { }
+        } catch (_: SecurityException) { false }
+        if (!started) {
+            pendingPairAddress = null
+            Toast.makeText(this, "Couldn't start pairing", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun unpairDevice(device: BluetoothDevice) {
-        try {
+        val removed = try {
             @Suppress("DiscouragedPrivateApi")
             val method: Method = device.javaClass.getMethod("removeBond")
             method.isAccessible = true
-            method.invoke(device)
-        } catch (_: Exception) { }
+            method.invoke(device) as? Boolean ?: false
+        } catch (_: Exception) { false }
+        if (!removed) {
+            Toast.makeText(this, "Couldn't unpair. Remove it in Bluetooth settings", Toast.LENGTH_LONG).show()
+            try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) { }
+        }
     }
 
     override fun onDestroy() {

@@ -208,6 +208,18 @@ class AppSettingsTest {
     }
 
     @Test
+    fun aGrantedPermissionClearsItsDeniedFlagOnly() {
+        val prefs = FakePrefs()
+        val s = AppSettings(prefs)
+        s.markPermissionDenied("android.permission.BLUETOOTH_CONNECT")
+        s.markPermissionDenied("android.permission.BLUETOOTH_SCAN")
+        s.clearPermissionDenied("android.permission.BLUETOOTH_CONNECT")
+        assertFalse(s.wasPermissionDenied("android.permission.BLUETOOTH_CONNECT"))
+        assertFalse(prefs.data.containsKey("denied_android.permission.BLUETOOTH_CONNECT"))
+        assertTrue(s.wasPermissionDenied("android.permission.BLUETOOTH_SCAN"))
+    }
+
+    @Test
     fun readingSettingsNeverWritesToStorage() {
         val prefs = FakePrefs()
         val s = AppSettings(prefs)

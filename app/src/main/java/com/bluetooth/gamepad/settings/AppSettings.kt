@@ -42,6 +42,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("denied_$permission", true).apply()
     }
 
+    fun clearPermissionDenied(permission: String) {
+        prefs.edit().remove("denied_$permission").apply()
+    }
+
     private fun boolSetting(key: String, default: Boolean) =
         SavedState(prefs.getBoolean(key, default)) { putBoolean(key, it) }
 

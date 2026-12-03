@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,6 +122,8 @@ fun ConnectionScreen(
     val connectingAddress = remember { mutableStateOf<String?>(null) }
 
     val isDiscovering = remember { mutableStateOf(false) }
+    // Bond state is read from the device object, so a bond change elsewhere needs a nudge to redraw its row.
+    val bondChanges = remember { mutableIntStateOf(0) }
     val currentCancelDiscovery = rememberUpdatedState(onCancelDiscovery)
 
     LaunchedEffect(hidConnectionState) {
@@ -162,6 +165,7 @@ fun ConnectionScreen(
                     BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                         val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
                         if (device != null && state == BluetoothDevice.BOND_NONE) devices.remove(device)
+                        bondChanges.intValue++
                     }
                     BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
                         isDiscovering.value = true
@@ -468,7 +472,9 @@ fun ConnectionScreen(
             // Device list
             items(shown, key = { it.address }) { device ->
                 val name = try { device.name ?: device.address } catch (_: SecurityException) { device.address }
-                val isPaired = try { device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+                val isPaired = remember(device, bondChanges.intValue) {
+                    try { device.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+                }
                 val address = try { device.address } catch (_: SecurityException) { "" }
                 val isConnecting = connectingAddress.value == address
                 val isThisConnected = connectedDeviceAddress.isNotEmpty() && address == connectedDeviceAddress
@@ -640,7 +646,6 @@ fun ConnectionScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showUnpairConfirm.value = null
-                    devices.remove(device)
                     onUnpairDevice(device)
                 }) { Text("Unpair", color = cs.error) }
             },
